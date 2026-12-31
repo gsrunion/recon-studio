@@ -1,5 +1,11 @@
 import Foundation
 import ReconKit
+import ReconDaemon
+
+// Daemon mode: `recon serve` — HTTP API for all operations (see: recon serve --help).
+if CommandLine.arguments.dropFirst().first == "serve" {
+    serveMain(Array(CommandLine.arguments.dropFirst(2)))
+}
 
 let usage = """
 recon — Apple Object Capture (PhotogrammetrySession) front-end
@@ -41,6 +47,11 @@ GEOMETRY (Request.Geometry: crop volume + root transform)
       --translate x,y,z
 
       --timeout <s>         stall watchdog: cancel if no progress for N seconds (default 240)
+
+DAEMON
+  recon serve [--host 127.0.0.1] [--port 8732] [--token secret]
+              run as a daemon exposing an HTTP API for all of the above
+              (details: recon serve --help)
 
       --help                this message
 """

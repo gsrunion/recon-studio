@@ -8,8 +8,8 @@ offers — `Configuration`, `Request` types, all six detail levels + `.custom` s
 `Request.Geometry` crop/transform. Built with the local RealityKit API only — everything
 runs on-device, no Apple services involved.
 
-Ships as a **GUI app** (`ReconStudio.app`) and a **CLI** (`recon`) sharing the same engine
-(`Sources/ReconKit`).
+Ships as a **GUI app** (`ReconStudio.app`), a **CLI** (`recon`), and a **daemon** (`recon serve`,
+HTTP API) — all three share the same engine (`Sources/ReconKit`).
 
 ## Build
 
@@ -53,6 +53,39 @@ recon --input south-building.zip --output out/ \
 ```
 
 `recon --help` lists every flag (same knobs as the GUI, plus `--config options.json`).
+
+## API / daemon
+
+Run the engine as a local HTTP daemon — every operation exposed as JSON:
+
+```sh
+recon serve                        # defaults: http://127.0.0.1:8732, no auth
+recon serve --token secret         # require: Authorization: Bearer secret
+recon serve --help                 # full endpoint list + options
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | liveness (always open, even with a token) |
+| `GET /status` | hardware support + limits, job counts, uptime |
+| `GET /options/schema` | enum values + default options JSON |
+| `POST /jobs` | `{"input": path, "output": dir?, "options": {…}, "timeout": s?}` → `202` + job |
+| `GET /jobs` | list all jobs |
+| `GET /jobs/<id>` | status, per-request progress, stage/ETA, artifacts |
+| `GET /jobs/<id>?since=N` | job + event log from seq `N` (poll for a live log) |
+| `POST /jobs/<id>/cancel` | cancel a queued/running job |
+| `DELETE /jobs/<id>` | forget a finished job (outputs kept on disk) |
+| `GET /jobs/<id>/files[/<name>]` | list / download output files (USDZ, PLY, JSON…) |
+
+The `options` object is exactly the same JSON as the CLI's `--config` file. Inputs are
+paths on the daemon's machine; jobs run one at a time by default (`--max-concurrent`).
+
+```sh
+# submit a job, then follow its event log
+curl -s -X POST -d '{"input":"~/photos.zip","options":{"usdzDetails":["reduced"],"posesEnabled":true}}' \
+     http://127.0.0.1:8732/jobs
+curl -s "http://127.0.0.1:8732/jobs/<id>?since=0"
+```
 
 ## Notes / gotchas (from the research doc, encoded in the app)
 

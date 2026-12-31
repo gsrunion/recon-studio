@@ -49,6 +49,21 @@ jobs:
       - name: pose_qa.py syntax check
         run: python3 -m py_compile tools/pose_qa.py
 
+      - name: Daemon API smoke test
+        run: |
+          set -u
+          BIN=.build/release/recon
+          $BIN serve --port 18732 >/tmp/serve.log 2>&1 &
+          srv=$!
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:18732/health >/dev/null 2>&1 && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:18732/health | grep -q '"ok"' || { echo "FAIL: /health"; cat /tmp/serve.log; exit 1; }
+          curl -sf http://127.0.0.1:18732/status | grep -q '"supported"' || { echo "FAIL: /status"; cat /tmp/serve.log; exit 1; }
+          # job submission must reject missing input (400) or unsupported hardware (503)
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -d '{"input":"/nope.zip"}' http://127.0.0.1:18732/jobs)
+          [ "$code" = 400 ] || [ "$code" = 503 ] || { echo "FAIL: POST /jobs -> $code"; cat /tmp/serve.log; exit 1; }
+          kill $srv
+          echo "daemon smoke OK"
+
       - name: Zip app bundle
         # upload-artifact strips the given directory itself, so zip it here to
         # keep a self-contained ReconStudio.app for the release job.
