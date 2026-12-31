@@ -49,11 +49,16 @@ jobs:
       - name: pose_qa.py syntax check
         run: python3 -m py_compile tools/pose_qa.py
 
+      - name: Zip app bundle
+        # upload-artifact strips the given directory itself, so zip it here to
+        # keep a self-contained ReconStudio.app for the release job.
+        run: ( cd build && rm -f ReconStudio.zip && zip -qry ReconStudio.zip ReconStudio.app )
+
       - name: Upload app artifact
         uses: actions/upload-artifact@v4
         with:
           name: ReconStudio
-          path: build/ReconStudio.app
+          path: build/ReconStudio.zip
           if-no-files-found: error
 
   release:
@@ -70,13 +75,13 @@ jobs:
           name: ReconStudio
           path: dist
 
-      - name: Zip app bundle
+      - name: Locate app zip
         run: |
           set -euo pipefail
-          app=$(find dist -type d -name ReconStudio.app | head -1)
-          [ -n "$app" ] || { echo "ReconStudio.app not found in artifact"; exit 1; }
-          ( cd "$(dirname "$app")" && zip -qry ReconStudio.zip ReconStudio.app )
-          mv "$(dirname "$app")/ReconStudio.zip" ReconStudio.zip
+          zip=$(find dist -type f -name ReconStudio.zip | head -1)
+          [ -n "$zip" ] || { echo "ReconStudio.zip not found in artifact"; exit 1; }
+          mv "$zip" ReconStudio.zip
+          unzip -l ReconStudio.zip | grep -q 'ReconStudio.app/Contents/MacOS/ReconStudio'
 
       - name: Create or update release
         env:
