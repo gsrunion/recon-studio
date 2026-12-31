@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-smoke:
+    # Apple Silicon runner: RealityKit/PhotogrammetrySession requires macOS 15+ SDK.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          swift --version
+          sw_vers
+
+      - name: Build (release)
+        run: |
+          swift build -c release --product recon
+          swift build -c release --product ReconStudio
+
+      - name: Package app bundle
+        run: ./build.sh release
+
+      - name: CLI smoke tests (no GPU reconstruction)
+        run: |
+          set -u
+          BIN=.build/release/recon
+          # help exits 0
+          $BIN --help > /dev/null
+          # unknown flag -> exit 1
+          if $BIN --input /tmp --bogus-flag >/dev/null 2>&1; then echo "FAIL: unknown flag accepted"; exit 1; fi
+          # missing input -> exit 1 (unzip/open fail)
+          if $BIN --input /nope.zip --output /tmp/out >/dev/null 2>&1; then echo "FAIL: missing input accepted"; exit 1; fi
+          # config JSON parses (fails later on missing input, proving config decoded)
+          cat > /tmp/opt.json <<'EOF'
+          {"featureSensitivity":"high","sampleOrdering":"sequential","usdzDetails":["preview"],"checkpointMode":"none","scale":2.5}
+          EOF
+          out=$($BIN --input /nope.zip --config /tmp/opt.json 2>&1 || true)
+          echo "$out" | grep -q "unzip failed" || { echo "FAIL: config not decoded: $out"; exit 1; }
+          echo "smoke tests OK"
+
+      - name: pose_qa.py syntax check
+        run: python3 -m py_compile tools/pose_qa.py
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReconStudio
+          path: build/ReconStudio.app
+          if-no-files-found: error

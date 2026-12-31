@@ -1,0 +1,9 @@
+.build/
+build/
+DerivedData/
+*.xcworkspace
+xcuserdata/
+*.log
+.DS_Store
+recon-*.json
+.checkpoints-*/
