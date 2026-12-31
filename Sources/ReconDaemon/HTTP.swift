@@ -184,6 +184,12 @@ public final class HTTPServer {
         queue.async { [weak self] in self?.acceptLoop() }
     }
 
+    /// Run the accept loop on the current thread. Useful for command-line daemons
+    /// that do not have a run loop driving dispatchMain().
+    public func run() {
+        acceptLoop()
+    }
+
     public func stop() {
         stateLock.lock(); stopped = true; stateLock.unlock()
         close(listenFD)

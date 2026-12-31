@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, rust-rewrite]
   pull_request:
   workflow_dispatch:
 
@@ -19,10 +19,59 @@ jobs:
           swift --version
           sw_vers
 
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Rust checks and build
+        run: |
+          rustc --version
+          cargo --version
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+          cargo build --release
+          target/release/recon --help > /dev/null
+          target/release/recon serve --help > /dev/null
+          if target/release/recon --input /nope --bogus >/dev/null 2>&1; then
+            echo "FAIL: unknown argument accepted"
+            exit 1
+          fi
+
+      - name: Web API smoke test
+        run: |
+          set -euo pipefail
+          target/release/recon serve --bind 127.0.0.1:8787 > /tmp/recon-web.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8787/api/health > /tmp/recon-health.json; then
+              break
+            fi
+            sleep 1
+          done
+          grep -q '"status":"ok"' /tmp/recon-health.json
+          curl --fail --silent http://127.0.0.1:8787/ > /tmp/recon-index.html
+          grep -q 'Recon Studio' /tmp/recon-index.html
+          code=$(curl --silent --output /tmp/recon-api-error.json --write-out '%{http_code}' \
+            --header 'Content-Type: application/json' \
+            --data '{"input":"/path/that/does/not/exist"}' \
+            http://127.0.0.1:8787/api/jobs)
+          [ "$code" = 400 ]
+          code=$(curl --silent --output /tmp/recon-api-empty.json --write-out '%{http_code}' \
+            --header 'Content-Type: application/json' \
+            --data '{"input":""}' \
+            http://127.0.0.1:8787/api/jobs)
+          [ "$code" = 400 ]
+
       - name: Build (release)
         run: |
           swift build -c release --product recon
           swift build -c release --product ReconStudio
+
+      - name: Swift daemon tests
+        run: swift test -c release
 
       - name: Package app bundle
         run: ./build.sh release

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recon Studio</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }
+    body { max-width: 1000px; margin: 0 auto; padding: 32px 20px; }
+    h1 { margin-bottom: 4px; }
+    .muted { color: GrayText; margin-top: 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .card { border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); border-radius: 12px; padding: 18px; margin: 18px 0; }
+    label { display: block; font-weight: 600; margin: 12px 0 5px; }
+    input[type=text] { box-sizing: border-box; width: 100%; padding: 10px; }
+    .details { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0; }
+    .details label { font-weight: 400; margin: 0; }
+    button { padding: 9px 16px; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .6; }
+    #status { font-weight: 700; }
+    pre { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: color-mix(in srgb, CanvasText 7%, Canvas); border-radius: 8px; }
+    #artifacts a { display: inline-block; margin: 4px 12px 4px 0; }
+    #jobs button { margin: 4px 8px 4px 0; }
+    @media (prefers-color-scheme: light) {
+      body { color: #17212b; }
+      .card { border-color: #d3dae2; }
+      pre { background: #f1f4f7; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Recon Studio</h1>
+    <p class="muted">Local photogrammetry with Apple Object Capture</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <form id="new-job">
+        <div class="grid">
+          <div>
+            <label for="input">Image folder or ZIP path</label>
+            <input id="input" type="text" required placeholder="/Users/me/Photos/building.zip">
+          </div>
+          <div>
+            <label for="output">Output folder (optional)</label>
+            <input id="output" type="text" placeholder="Defaults to <input-name>.recon">
+          </div>
+        </div>
+        <label>USDZ detail levels</label>
+        <div class="details">
+          <label><input type="checkbox" name="detail" value="preview"> Preview</label>
+          <label><input type="checkbox" name="detail" value="reduced" checked> Reduced</label>
+          <label><input type="checkbox" name="detail" value="medium"> Medium</label>
+          <label><input type="checkbox" name="detail" value="full"> Full</label>
+          <label><input type="checkbox" name="detail" value="raw"> Raw</label>
+          <label><input type="checkbox" name="detail" value="custom"> Custom</label>
+        </div>
+        <label><input id="bounds" type="checkbox" checked> Export bounds.json</label>
+        <button id="submit" type="submit">Start reconstruction</button>
+      </form>
+    </section>
+
+    <section class="card" aria-live="polite">
+      <div class="grid">
+        <div><strong>Job</strong><div id="job-id" class="muted">No job selected</div></div>
+        <div><strong>Status</strong><div id="status">Idle</div></div>
+      </div>
+      <p id="error" role="alert"></p>
+      <div id="artifacts"></div>
+      <h2>Activity</h2>
+      <pre id="logs">Start a job to see progress and output.</pre>
+    </section>
+
+    <section class="card">
+      <h2>Recent jobs</h2>
+      <div id="jobs" class="muted">Loading…</div>
+    </section>
+  </main>
+
+  <script>
+    const form = document.querySelector("#new-job");
+    const submit = document.querySelector("#submit");
+    const statusNode = document.querySelector("#status");
+    let activeJob = null;
+    let pollTimer = null;
+
+    function render(job) {
+      activeJob = job.id;
+      document.querySelector("#job-id").textContent = job.id;
+      statusNode.textContent = job.status;
+      document.querySelector("#error").textContent = job.error || "";
+      document.querySelector("#logs").textContent = job.logs.join("\n");
+      const artifacts = document.querySelector("#artifacts");
+      artifacts.replaceChildren();
+      for (const artifact of job.artifacts) {
+        const link = document.createElement("a");
+        link.href = artifact.url;
+        link.textContent = `Download ${artifact.name}`;
+        artifacts.append(link);
+      }
+      submit.disabled = job.status === "queued" || job.status === "running";
+      if (job.status === "completed" || job.status === "failed") {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        submit.disabled = false;
+        refreshJobs();
+      }
+    }
+
+    async function fetchJob(id) {
+      const response = await fetch(`/api/jobs/${encodeURIComponent(id)}`);
+      if (!response.ok) throw new Error((await response.json()).error || response.statusText);
+      render(await response.json());
+    }
+
+    async function refreshJobs() {
+      const response = await fetch("/api/jobs");
+      const jobs = await response.json();
+      const list = document.querySelector("#jobs");
+      list.replaceChildren();
+      if (!jobs.length) {
+        list.textContent = "No jobs yet.";
+        return;
+      }
+      for (const job of jobs) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `${job.status} · ${job.id}`;
+        button.addEventListener("click", () => {
+          if (pollTimer) clearInterval(pollTimer);
+          fetchJob(job.id).catch(showError);
+          if (job.status === "queued" || job.status === "running") {
+            pollTimer = setInterval(() => fetchJob(job.id).catch(showError), 1500);
+          }
+        });
+        list.append(button);
+      }
+    }
+
+    function showError(error) {
+      document.querySelector("#error").textContent = error.message || String(error);
+      submit.disabled = false;
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (pollTimer) clearInterval(pollTimer);
+      document.querySelector("#error").textContent = "";
+      submit.disabled = true;
+      const body = {
+        input: document.querySelector("#input").value.trim(),
+        output: document.querySelector("#output").value.trim() || null,
+        usdz: [...document.querySelectorAll('input[name="detail"]:checked')].map(item => item.value),
+        bounds: document.querySelector("#bounds").checked
+      };
+      try {
+        const response = await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const job = await response.json();
+        if (!response.ok) throw new Error(job.error || response.statusText);
+        render(job);
+        pollTimer = setInterval(() => fetchJob(job.id).catch(showError), 1500);
+        refreshJobs();
+      } catch (error) {
+        showError(error);
+      }
+    });
+
+    refreshJobs().catch(showError);
+  </script>
+</body>
+</html>

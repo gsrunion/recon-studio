@@ -13,15 +13,19 @@ public enum Daemon {
 
     /// Start the HTTP API. Returns the running server (call stop() to shut down).
     public static func start(_ config: Config) throws -> HTTPServer {
-        let manager = JobManager(maxConcurrent: config.maxConcurrent, defaultTimeout: config.defaultTimeout)
-        let api = API(manager: manager, token: config.token)
-        let server = try HTTPServer(host: config.host, port: config.port, handler: api.handle)
+        let server = try makeServer(config)
         server.start()
         return server
     }
+
+    static func makeServer(_ config: Config) throws -> HTTPServer {
+        let manager = JobManager(maxConcurrent: config.maxConcurrent, defaultTimeout: config.defaultTimeout)
+        let api = API(manager: manager, token: config.token)
+        return try HTTPServer(host: config.host, port: config.port, handler: api.handle)
+    }
 }
 
-/// `recon serve` entry point. Blocks forever (dispatchMain).
+/// `recon serve` entry point. Blocks in the server's accept loop.
 public func serveMain(_ args: [String]) -> Never {
     let serveUsage = """
     recon serve — run as a daemon exposing an HTTP API for all reconstruction operations
@@ -70,7 +74,7 @@ public func serveMain(_ args: [String]) -> Never {
     if !rest.isEmpty { fputs("unknown args: \(rest)\n", stderr); exit(1) }
 
     let server: HTTPServer
-    do { server = try Daemon.start(config) } catch {
+    do { server = try Daemon.makeServer(config) } catch {
         fputs("error: \(error)\n", stderr)
         exit(1)
     }
@@ -80,5 +84,6 @@ public func serveMain(_ args: [String]) -> Never {
         ? "auth: none (pass --token to require a bearer token)"
         : "auth: bearer token required (except /health)")
     print("endpoints: recon serve --help")
-    dispatchMain()
+    server.run()
+    exit(0)
 }
