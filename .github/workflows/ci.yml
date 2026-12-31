@@ -92,10 +92,11 @@ jobs:
           tag=ci-$short
           run_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           notes="Automated build from \`$short\` ([workflow run]($run_url))."
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" ReconStudio.zip --clobber
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" ReconStudio.zip --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$tag" ReconStudio.zip \
+              --repo "$GITHUB_REPOSITORY" \
               --title "Recon Studio CI $short" \
               --notes "$notes" \
               --target "$GITHUB_SHA" \
