@@ -1,5 +1,7 @@
 # Recon Studio
 
+[![CI](https://github.com/gsrunion/recon-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/gsrunion/recon-studio/actions/workflows/ci.yml)
+
 Apple **Object Capture** (`PhotogrammetrySession`) front-end for macOS: drop in a zip (or
 folder) of photos, get a textured 3D model. Exposes every lever the reconstruction API
 offers — `Configuration`, `Request` types, all six detail levels + `.custom` specs, and
