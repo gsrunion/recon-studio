@@ -42,7 +42,7 @@ public enum InputResolver {
     /// Returns (directory, imageCount).
     public static func findImagesDir(in root: URL) throws -> (URL, Int) {
         let fm = FileManager.default
-        guard var enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey],
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey],
                                              options: [.skipsHiddenFiles]) else {
             throw DiscoveryError.notFound("cannot enumerate \(root.path)")
         }

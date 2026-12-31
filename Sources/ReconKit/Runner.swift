@@ -214,6 +214,8 @@ public final class ReconRunner {
             try Artifacts.writePoses(poses, to: url)
             events(.log("poses: \(poses.posesBySample.count) camera poses"))
             events(.artifact(label: "poses", url: url))
+        @unknown default:
+            events(.log("(unknown request result)"))
         }
     }
 }

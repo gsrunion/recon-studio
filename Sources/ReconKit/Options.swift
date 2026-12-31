@@ -299,5 +299,6 @@ public func requestLabel(_ r: PhotogrammetrySession.Request) -> String {
     case .bounds: return "bounds"
     case .pointCloud: return "pointCloud"
     case .poses: return "poses"
+    @unknown default: return "request"
     }
 }

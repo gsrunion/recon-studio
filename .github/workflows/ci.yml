@@ -8,8 +8,9 @@ on:
 
 jobs:
   build-and-smoke:
-    # Apple Silicon runner: RealityKit/PhotogrammetrySession requires macOS 15+ SDK.
-    runs-on: macos-15
+    # Apple Silicon runner with macOS 26 SDK (Pose.intrinsics is macOS 26+; older
+    # runner SDKs cannot compile it even behind #available).
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
