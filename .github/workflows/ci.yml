@@ -55,3 +55,44 @@ jobs:
           name: ReconStudio
           path: build/ReconStudio.app
           if-no-files-found: error
+
+  release:
+    # One prerelease per successful build on main (tag ci-<short-sha>).
+    # Re-running the workflow for the same commit updates that release.
+    needs: build-and-smoke
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ReconStudio
+          path: dist
+
+      - name: Zip app bundle
+        run: |
+          set -euo pipefail
+          app=$(find dist -type d -name ReconStudio.app | head -1)
+          [ -n "$app" ] || { echo "ReconStudio.app not found in artifact"; exit 1; }
+          ( cd "$(dirname "$app")" && zip -qry ReconStudio.zip ReconStudio.app )
+          mv "$(dirname "$app")/ReconStudio.zip" ReconStudio.zip
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          short=${GITHUB_SHA::7}
+          tag=ci-$short
+          run_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          notes="Automated build from \`$short\` ([workflow run]($run_url))."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" ReconStudio.zip --clobber
+          else
+            gh release create "$tag" ReconStudio.zip \
+              --title "Recon Studio CI $short" \
+              --notes "$notes" \
+              --target "$GITHUB_SHA" \
+              --prerelease
+          fi
